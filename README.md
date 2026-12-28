@@ -11,7 +11,7 @@ Configured for one-click deployment on **Render** (`render.yaml` Blueprint) with
 - Public reply thread between requester and support
 - Bookmarkable GET search & filter bar on both `/tickets` and `/admin`
 - Admin KPI summary strip (total, by status, urgent open)
-- Email notifications via Brevo REST API (falls back to server console logs when `BREVO_API_KEY` is unset)
+- Email notifications via Brevo SMTP (`nodemailer`) or Brevo REST API (falls back to server console logs when neither key is set)
 - Health check endpoint at `/api/health`
 
 ## Deploy on Render (Blueprint — Recommended)
@@ -21,7 +21,8 @@ Configured for one-click deployment on **Render** (`render.yaml` Blueprint) with
 3. Fill the prompted env vars:
    - `ADMIN_EMAIL` & `ADMIN_PASSWORD` (min 6 chars) — seeds your admin account automatically on first boot
    - `ADMIN_NOTIFICATION_EMAIL` — inbox for new-ticket and user-reply alerts
-   - `BREVO_API_KEY` & `BREVO_SENDER_EMAIL` — optional (verify a single sender email in Brevo; free tier gives 300 emails/day to any recipient; leave `BREVO_API_KEY` blank to log emails in Render service logs)
+   - `BREVO_SENDER_EMAIL` & `BREVO_SENDER_NAME`, plus either `BREVO_SMTP_USER`/`BREVO_SMTP_KEY` or `BREVO_API_KEY` (leave both blank to log emails in Render service logs)
+   - *Important:* Render blocks outbound SMTP ports `25`, `465`, and `587` on Free Web Services. On Render Free, either set `BREVO_API_KEY` (`xkeysib-...`, uses HTTPS port `443`) or try `BREVO_SMTP_PORT=2525` (Brevo's alternate STARTTLS port).
 4. Click **Apply**. Tables are created automatically on the first DB request.
 
 > Note: Render's free Postgres expires after 30 days and free Web Services sleep after 15 minutes of inactivity (~30–60s cold start).

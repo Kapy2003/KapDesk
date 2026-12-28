@@ -233,12 +233,16 @@ test('email builders escape HTML and include ticket number and link', () => {
   assert.match(replyMsg.text, /\(Support\)/);
 });
 
-test('sendEmail calls Brevo v3 payload and falls back without API key', async () => {
+test('sendEmail handles console fallback, validation, and Brevo v3 payload', async () => {
   const prevKey = process.env.BREVO_API_KEY;
+  const prevSmtpKey = process.env.BREVO_SMTP_KEY;
+  const prevSmtpUser = process.env.BREVO_SMTP_USER;
+  const prevSmtpPort = process.env.BREVO_SMTP_PORT;
   const prevSender = process.env.BREVO_SENDER_EMAIL;
   const prevFetch = globalThis.fetch;
   try {
     delete process.env.BREVO_API_KEY;
+    delete process.env.BREVO_SMTP_KEY;
     const fallback = await sendEmail({
       to: ['u@x.com'],
       subject: 'Hi',
@@ -287,10 +291,45 @@ test('sendEmail calls Brevo v3 payload and falls back without API key', async ()
     ]);
     assert.equal(capturedBody.htmlContent, '<p>Body</p>');
     assert.equal(capturedBody.textContent, 'Body');
+
+    delete process.env.BREVO_API_KEY;
+    process.env.BREVO_SMTP_KEY = 'xsmtpsib-test';
+    delete process.env.BREVO_SMTP_USER;
+    const missingUser = await sendEmail({
+      to: ['u@x.com'],
+      subject: 'Hi',
+      html: '<p>Hi</p>',
+      text: 'Hi',
+    });
+    assert.deepEqual(missingUser, {
+      ok: false,
+      mode: 'brevo-smtp',
+      error: 'Missing BREVO_SMTP_USER',
+    });
+
+    process.env.BREVO_SMTP_USER = 'user@smtp-brevo.com';
+    process.env.BREVO_SMTP_PORT = '99999';
+    const badPort = await sendEmail({
+      to: ['u@x.com'],
+      subject: 'Hi',
+      html: '<p>Hi</p>',
+      text: 'Hi',
+    });
+    assert.deepEqual(badPort, {
+      ok: false,
+      mode: 'brevo-smtp',
+      error: 'Invalid BREVO_SMTP_PORT',
+    });
   } finally {
     globalThis.fetch = prevFetch;
     if (prevKey === undefined) delete process.env.BREVO_API_KEY;
     else process.env.BREVO_API_KEY = prevKey;
+    if (prevSmtpKey === undefined) delete process.env.BREVO_SMTP_KEY;
+    else process.env.BREVO_SMTP_KEY = prevSmtpKey;
+    if (prevSmtpUser === undefined) delete process.env.BREVO_SMTP_USER;
+    else process.env.BREVO_SMTP_USER = prevSmtpUser;
+    if (prevSmtpPort === undefined) delete process.env.BREVO_SMTP_PORT;
+    else process.env.BREVO_SMTP_PORT = prevSmtpPort;
     if (prevSender === undefined) delete process.env.BREVO_SENDER_EMAIL;
     else process.env.BREVO_SENDER_EMAIL = prevSender;
   }

@@ -1,3 +1,4 @@
+import nodemailer from 'nodemailer';
 import {
   CATEGORY_LABELS,
   PRIORITY_LABELS,
@@ -195,13 +196,18 @@ export function buildNewReplyEmail(
 
 export async function sendEmail(
   message: EmailMessage,
-): Promise<{ ok: boolean; mode: 'brevo' | 'console' | 'skipped'; error?: string }> {
+): Promise<{
+  ok: boolean;
+  mode: 'brevo' | 'brevo-smtp' | 'console' | 'skipped';
+  error?: string;
+}> {
   if (message.to.length === 0) {
     return { ok: true, mode: 'skipped' };
   }
 
   const apiKey = process.env.BREVO_API_KEY?.trim();
-  if (!apiKey) {
+  const smtpKey = process.env.BREVO_SMTP_KEY?.trim();
+  if (!apiKey && !smtpKey) {
     console.info('[KapyDesk email fallback]', {
       to: message.to,
       subject: message.subject,
@@ -211,44 +217,94 @@ export async function sendEmail(
   }
 
   const senderEmail = process.env.BREVO_SENDER_EMAIL?.trim();
+  const senderName = process.env.BREVO_SENDER_NAME?.trim() || 'KapyDesk';
   if (!senderEmail) {
     console.error('[KapyDesk email error] Missing BREVO_SENDER_EMAIL');
-    return { ok: false, mode: 'brevo', error: 'Missing BREVO_SENDER_EMAIL' };
+    return {
+      ok: false,
+      mode: apiKey ? 'brevo' : 'brevo-smtp',
+      error: 'Missing BREVO_SENDER_EMAIL',
+    };
   }
-  const senderName = process.env.BREVO_SENDER_NAME?.trim() || 'KapyDesk';
+
+  if (apiKey) {
+    try {
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': apiKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: senderName, email: senderEmail },
+          to: message.to.map((email) => ({ email })),
+          subject: message.subject,
+          htmlContent: message.html,
+          textContent: message.text,
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('[KapyDesk email error]', response.status, errorText);
+        return {
+          ok: false,
+          mode: 'brevo',
+          error: `Brevo HTTP ${response.status}`,
+        };
+      }
+
+      return { ok: true, mode: 'brevo' };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : 'Unknown email error';
+      console.error('[KapyDesk email error]', error);
+      return { ok: false, mode: 'brevo', error };
+    }
+  }
+
+  const host = process.env.BREVO_SMTP_HOST?.trim() || 'smtp-relay.brevo.com';
+  const port = Number.parseInt(process.env.BREVO_SMTP_PORT?.trim() || '587', 10);
+  const user = process.env.BREVO_SMTP_USER?.trim();
+  if (!user) {
+    console.error('[KapyDesk email error] Missing BREVO_SMTP_USER');
+    return {
+      ok: false,
+      mode: 'brevo-smtp',
+      error: 'Missing BREVO_SMTP_USER',
+    };
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error('[KapyDesk email error] Invalid BREVO_SMTP_PORT');
+    return {
+      ok: false,
+      mode: 'brevo-smtp',
+      error: 'Invalid BREVO_SMTP_PORT',
+    };
+  }
 
   try {
-    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': apiKey,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        sender: { name: senderName, email: senderEmail },
-        to: message.to.map((email) => ({ email })),
-        subject: message.subject,
-        htmlContent: message.html,
-        textContent: message.text,
-      }),
-      signal: AbortSignal.timeout(5000),
+    const transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass: smtpKey },
+      connectionTimeout: 5000,
+      greetingTimeout: 5000,
+      socketTimeout: 10000,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('[KapyDesk email error]', response.status, errorText);
-      return {
-        ok: false,
-        mode: 'brevo',
-        error: `Brevo HTTP ${response.status}`,
-      };
-    }
-
-    return { ok: true, mode: 'brevo' };
+    await transporter.sendMail({
+      from: { name: senderName, address: senderEmail },
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+    });
+    return { ok: true, mode: 'brevo-smtp' };
   } catch (err) {
-    const error = err instanceof Error ? err.message : 'Unknown email error';
+    const error = err instanceof Error ? err.message : 'Unknown SMTP error';
     console.error('[KapyDesk email error]', error);
-    return { ok: false, mode: 'brevo', error };
+    return { ok: false, mode: 'brevo-smtp', error };
   }
 }
