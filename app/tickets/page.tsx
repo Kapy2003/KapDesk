@@ -6,63 +6,24 @@ import {
 } from '@/components/Badges';
 import { TicketFiltersBar } from '@/components/TicketFilters';
 import { requireUser } from '@/lib/auth';
+import { listTickets } from '@/lib/db';
 import {
   CATEGORY_LABELS,
   formatRelativeDate,
   parseTicketFilters,
 } from '@/lib/tickets';
-import type {
-  TicketCategory,
-  TicketPriority,
-  TicketStatus,
-} from '@/lib/tickets';
-
-interface TicketListRow {
-  id: string;
-  ticket_number: number;
-  title: string;
-  category: TicketCategory;
-  priority: TicketPriority;
-  status: TicketStatus;
-  updated_at: string;
-}
 
 export default async function TicketsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { supabase, user } = await requireUser();
+  const { profile } = await requireUser();
   const sp = await searchParams;
   const filters = parseTicketFilters(sp);
+  const tickets = await listTickets(filters, profile.id);
 
-  // ponytail: capped at 100 rows per view; add cursor pagination if volume grows.
-  let query = supabase
-    .from('tickets')
-    .select('id, ticket_number, title, category, priority, status, updated_at')
-    .eq('user_id', user.id)
-    .order('updated_at', { ascending: false })
-    .limit(100);
-
-  if (filters.status) query = query.eq('status', filters.status);
-  if (filters.priority) query = query.eq('priority', filters.priority);
-  if (filters.category) query = query.eq('category', filters.category);
-  if (filters.q) {
-    const clauses = [
-      `title.ilike.%${filters.q}%`,
-      `description.ilike.%${filters.q}%`,
-    ];
-    if (filters.ticketNumber !== null) {
-      clauses.push(`ticket_number.eq.${filters.ticketNumber}`);
-    }
-    query = query.or(clauses.join(','));
-  }
-
-  const { data, error } = await query;
-  const tickets = (data ?? []) as TicketListRow[];
-
-  const bannerError =
-    error?.message || (typeof sp.error === 'string' ? sp.error : undefined);
+  const bannerError = typeof sp.error === 'string' ? sp.error : undefined;
   const bannerNotice = typeof sp.notice === 'string' ? sp.notice : undefined;
 
   return (

@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { getCurrentUserWithProfile } from '@/lib/auth';
-import { isSupabaseConfigured } from '@/lib/supabase/server';
+import { getCurrentUserWithProfile, isAppConfigured } from '@/lib/auth';
 
 export default async function HomePage() {
   const ctx = await getCurrentUserWithProfile();
@@ -9,7 +8,7 @@ export default async function HomePage() {
     redirect(ctx.profile.role === 'admin' ? '/admin' : '/tickets');
   }
 
-  const configured = isSupabaseConfigured();
+  const configured = isAppConfigured();
 
   return (
     <section className="mx-auto max-w-xl py-16 text-center">
@@ -29,12 +28,11 @@ export default async function HomePage() {
           <p className="font-medium">Setup required</p>
           <p className="mt-1 text-amber-800">
             Copy <code className="rounded bg-amber-100 px-1">.env.example</code>{' '}
-            to <code className="rounded bg-amber-100 px-1">.env.local</code>,
-            add your Supabase URL and anon key, and run{' '}
-            <code className="rounded bg-amber-100 px-1">
-              supabase/schema.sql
-            </code>{' '}
-            in the Supabase SQL Editor.
+            to <code className="rounded bg-amber-100 px-1">.env.local</code> and
+            set <code className="rounded bg-amber-100 px-1">DATABASE_URL</code>{' '}
+            and{' '}
+            <code className="rounded bg-amber-100 px-1">SESSION_SECRET</code>{' '}
+            (tables are created automatically on first request).
           </p>
         </div>
       ) : null}

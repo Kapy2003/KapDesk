@@ -1,5 +1,11 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { createClient, isSupabaseConfigured } from './supabase/server.ts';
+import { isDatabaseConfigured, query } from './db.ts';
+import {
+  SESSION_COOKIE_NAME,
+  getSessionSecret,
+  verifySessionToken,
+} from './session.ts';
 import type { UserRole } from './tickets.ts';
 
 export interface Profile {
@@ -9,41 +15,42 @@ export interface Profile {
   role: UserRole;
 }
 
-export async function getCurrentUserWithProfile() {
-  if (!isSupabaseConfigured()) {
+export function isAppConfigured(): boolean {
+  return (
+    isDatabaseConfigured() &&
+    (process.env.SESSION_SECRET?.trim().length ?? 0) >= 16
+  );
+}
+
+export async function getCurrentUserWithProfile(): Promise<{
+  profile: Profile;
+} | null> {
+  if (!isAppConfigured()) {
     return null;
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const session = verifySessionToken(token, getSessionSecret());
+  if (!session) {
     return null;
   }
 
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id, email, full_name, role')
-    .eq('id', user.id)
-    .single();
-
-  if (profileError || !profile) {
+  const { rows } = await query<Profile>(
+    `select id, email, full_name, role from public.users where id = $1`,
+    [session.sub],
+  );
+  const profile = rows[0];
+  if (!profile) {
     return null;
   }
 
-  return {
-    supabase,
-    user,
-    profile: profile as Profile,
-  };
+  return { profile };
 }
 
 export async function requireUser() {
-  if (!isSupabaseConfigured()) {
-    redirect('/login?error=Supabase+env+vars+are+not+configured.');
+  if (!isAppConfigured()) {
+    redirect('/login?error=Database+env+vars+are+not+configured.');
   }
 
   const ctx = await getCurrentUserWithProfile();

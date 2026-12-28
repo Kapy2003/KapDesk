@@ -12,6 +12,7 @@ import {
   updateTicketStatusByUserAction,
 } from '@/lib/actions';
 import { requireUser } from '@/lib/auth';
+import { query } from '@/lib/db';
 import {
   CATEGORY_LABELS,
   PRIORITY_LABELS,
@@ -30,16 +31,17 @@ import type {
 
 interface TicketDetail {
   id: string;
-  ticket_number: number;
+  ticket_number: string | number;
   title: string;
   description: string;
   category: TicketCategory;
   priority: TicketPriority;
   status: TicketStatus;
   user_id: string;
-  created_at: string;
-  updated_at: string;
-  owner?: { email?: string; full_name?: string } | Array<{ email?: string; full_name?: string }>;
+  created_at: Date | string;
+  updated_at: Date | string;
+  owner_email: string;
+  owner_name: string;
 }
 
 interface CommentRow {
@@ -47,16 +49,11 @@ interface CommentRow {
   author_name: string;
   author_role: 'user' | 'admin';
   body: string;
-  created_at: string;
+  created_at: Date | string;
 }
 
-function getOwnerLabel(owner: TicketDetail['owner']): string {
-  const row = Array.isArray(owner) ? owner[0] : owner;
-  if (!row) return 'Unknown';
-  if (row.full_name?.trim() && row.email) {
-    return `${row.full_name.trim()} (${row.email})`;
-  }
-  return row.email || row.full_name || 'Unknown';
+function toIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value;
 }
 
 export default async function TicketDetailPage({
@@ -73,33 +70,39 @@ export default async function TicketDetailPage({
     notFound();
   }
 
-  const { supabase, user, profile } = await requireUser();
+  const { profile } = await requireUser();
   const isAdmin = profile.role === 'admin';
 
-  const selectCols = isAdmin
-    ? 'id, ticket_number, title, description, category, priority, status, user_id, created_at, updated_at, owner:profiles!tickets_user_id_fkey(email, full_name)'
-    : 'id, ticket_number, title, description, category, priority, status, user_id, created_at, updated_at';
-
-  const [{ data: ticketData, error: ticketError }, { data: commentsData }] =
-    await Promise.all([
-      supabase.from('tickets').select(selectCols).eq('id', id).single(),
-      supabase
-        .from('ticket_comments')
-        .select('id, author_name, author_role, body, created_at')
-        .eq('ticket_id', id)
-        .order('created_at', { ascending: true }),
-    ]);
-
-  if (ticketError || !ticketData) {
+  const { rows: ticketRows } = await query<TicketDetail>(
+    `select t.id, t.ticket_number, t.title, t.description, t.category, t.priority,
+            t.status, t.user_id, t.created_at, t.updated_at,
+            u.email as owner_email, u.full_name as owner_name
+       from public.tickets t
+       join public.users u on u.id = t.user_id
+      where t.id = $1`,
+    [id],
+  );
+  const ticket = ticketRows[0];
+  if (!ticket || (!isAdmin && ticket.user_id !== profile.id)) {
     notFound();
   }
 
-  const ticket = ticketData as unknown as TicketDetail;
-  const comments = (commentsData ?? []) as CommentRow[];
-  const isOwner = ticket.user_id === user.id;
+  const { rows: comments } = await query<CommentRow>(
+    `select id, author_name, author_role, body, created_at
+       from public.ticket_comments
+      where ticket_id = $1
+      order by created_at asc`,
+    [id],
+  );
 
-  const canClose = !isAdmin && isOwner && canUserChangeStatus(ticket.status, 'closed');
-  const canReopen = !isAdmin && isOwner && canUserChangeStatus(ticket.status, 'open');
+  const isOwner = ticket.user_id === profile.id;
+  const canClose =
+    !isAdmin && isOwner && canUserChangeStatus(ticket.status, 'closed');
+  const canReopen =
+    !isAdmin && isOwner && canUserChangeStatus(ticket.status, 'open');
+  const ownerLabel = ticket.owner_name.trim()
+    ? `${ticket.owner_name.trim()} (${ticket.owner_email})`
+    : ticket.owner_email;
 
   return (
     <div>
@@ -119,7 +122,7 @@ export default async function TicketDetailPage({
           <section className="rounded-xl border border-slate-200 bg-white p-6">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs font-medium text-slate-500">
-                #{ticket.ticket_number}
+                #{Number(ticket.ticket_number)}
               </span>
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
@@ -132,8 +135,8 @@ export default async function TicketDetailPage({
               {ticket.title}
             </h1>
             <p className="mt-1 text-xs text-slate-500">
-              Opened {formatRelativeDate(ticket.created_at)} &middot; Updated{' '}
-              {formatRelativeDate(ticket.updated_at)}
+              Opened {formatRelativeDate(toIso(ticket.created_at))} &middot;
+              Updated {formatRelativeDate(toIso(ticket.updated_at))}
             </p>
 
             <div className="mt-5 whitespace-pre-wrap border-t border-slate-100 pt-4 text-sm leading-relaxed text-slate-800">
@@ -179,7 +182,7 @@ export default async function TicketDetailPage({
                           </span>
                         </div>
                         <span className="text-slate-500">
-                          {formatRelativeDate(comment.created_at)}
+                          {formatRelativeDate(toIso(comment.created_at))}
                         </span>
                       </div>
                       <p className="mt-2 whitespace-pre-wrap text-sm text-slate-800">
@@ -248,7 +251,7 @@ export default async function TicketDetailPage({
                 <div className="border-t border-slate-100 pt-2.5">
                   <dt className="text-xs text-slate-500">Requester</dt>
                   <dd className="mt-0.5 break-all text-slate-900">
-                    {getOwnerLabel(ticket.owner)}
+                    {ownerLabel}
                   </dd>
                 </div>
               ) : null}

@@ -9,6 +9,12 @@ import {
   parseAdminEmails,
 } from '../lib/email.ts';
 import {
+  hashPassword,
+  signSessionToken,
+  verifyPassword,
+  verifySessionToken,
+} from '../lib/session.ts';
+import {
   canUserChangeStatus,
   isValidUuid,
   parseTicketFilters,
@@ -132,6 +138,35 @@ test('summarizeKpis aggregates statuses and urgent open count', () => {
     closed: 1,
     urgentOpen: 2,
   });
+});
+
+test('password hashing verifies matches and rejects tampering', () => {
+  const hashed = hashPassword('correct-horse-battery');
+  assert.equal(verifyPassword('correct-horse-battery', hashed), true);
+  assert.equal(verifyPassword('wrong-password', hashed), false);
+  assert.equal(verifyPassword('correct-horse-battery', 'bad-format'), false);
+});
+
+test('session tokens verify valid signatures and reject tampering/expiry', () => {
+  const secret = 'test-secret-key-at-least-16-chars';
+  const token = signSessionToken(SAMPLE_UUID, 'admin', secret, 1000);
+  const payload = verifySessionToken(token, secret, 1005);
+  assert.deepEqual(payload, {
+    sub: SAMPLE_UUID,
+    role: 'admin',
+    exp: 1000 + 60 * 60 * 24 * 7,
+  });
+
+  assert.equal(verifySessionToken(token, 'different-secret-key', 1005), null);
+  assert.equal(
+    verifySessionToken(`${token}x`, secret, 1005),
+    null,
+  );
+  assert.equal(
+    verifySessionToken(token, secret, 1000 + 60 * 60 * 24 * 7),
+    null,
+  );
+  assert.equal(verifySessionToken('malformed', secret, 1005), null);
 });
 
 test('escapeHtml and parseAdminEmails handle edge cases', () => {

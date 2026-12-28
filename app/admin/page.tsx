@@ -6,81 +6,34 @@ import {
 } from '@/components/Badges';
 import { TicketFiltersBar } from '@/components/TicketFilters';
 import { requireAdmin } from '@/lib/auth';
+import { listTickets, query } from '@/lib/db';
 import {
   CATEGORY_LABELS,
   formatRelativeDate,
   parseTicketFilters,
   summarizeKpis,
 } from '@/lib/tickets';
-import type {
-  TicketCategory,
-  TicketPriority,
-  TicketStatus,
-} from '@/lib/tickets';
-
-interface AdminTicketRow {
-  id: string;
-  ticket_number: number;
-  title: string;
-  category: TicketCategory;
-  priority: TicketPriority;
-  status: TicketStatus;
-  updated_at: string;
-  owner?: { email?: string } | Array<{ email?: string }>;
-}
-
-function getEmail(owner: AdminTicketRow['owner']): string {
-  const row = Array.isArray(owner) ? owner[0] : owner;
-  return row?.email || '—';
-}
+import type { TicketPriority, TicketStatus } from '@/lib/tickets';
 
 export default async function AdminDashboardPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { supabase } = await requireAdmin();
+  await requireAdmin();
   const sp = await searchParams;
   const filters = parseTicketFilters(sp);
 
-  // ponytail: counts computed in JS; switch to a Postgres group-by RPC past ~10k tickets.
-  const kpiPromise = supabase.from('tickets').select('status, priority');
-
-  // ponytail: capped at 100 rows per view; add cursor pagination if volume grows.
-  let listQuery = supabase
-    .from('tickets')
-    .select(
-      'id, ticket_number, title, category, priority, status, updated_at, owner:profiles!tickets_user_id_fkey(email)',
-    )
-    .order('updated_at', { ascending: false })
-    .limit(100);
-
-  if (filters.status) listQuery = listQuery.eq('status', filters.status);
-  if (filters.priority) listQuery = listQuery.eq('priority', filters.priority);
-  if (filters.category) listQuery = listQuery.eq('category', filters.category);
-  if (filters.q) {
-    const clauses = [
-      `title.ilike.%${filters.q}%`,
-      `description.ilike.%${filters.q}%`,
-    ];
-    if (filters.ticketNumber !== null) {
-      clauses.push(`ticket_number.eq.${filters.ticketNumber}`);
-    }
-    listQuery = listQuery.or(clauses.join(','));
-  }
-
-  const [{ data: allRows }, { data: listRows, error }] = await Promise.all([
-    kpiPromise,
-    listQuery,
+  // ponytail: counts computed in JS; switch to a Postgres group-by query past ~10k tickets.
+  const [{ rows: allRows }, tickets] = await Promise.all([
+    query<{ status: TicketStatus; priority: TicketPriority }>(
+      `select status, priority from public.tickets`,
+    ),
+    listTickets(filters),
   ]);
 
-  const kpis = summarizeKpis(
-    (allRows ?? []) as Array<{ status: TicketStatus; priority: TicketPriority }>,
-  );
-  const tickets = (listRows ?? []) as unknown as AdminTicketRow[];
-
-  const bannerError =
-    error?.message || (typeof sp.error === 'string' ? sp.error : undefined);
+  const kpis = summarizeKpis(allRows);
+  const bannerError = typeof sp.error === 'string' ? sp.error : undefined;
   const bannerNotice = typeof sp.notice === 'string' ? sp.notice : undefined;
 
   const cards = [
@@ -157,7 +110,7 @@ export default async function AdminDashboardPage({
                     </Link>
                   </td>
                   <td className="px-4 py-3 text-slate-600">
-                    {getEmail(ticket.owner)}
+                    {ticket.owner_email}
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {CATEGORY_LABELS[ticket.category]}
