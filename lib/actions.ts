@@ -72,7 +72,7 @@ export async function loginAction(formData: FormData): Promise<void> {
     password_hash: string;
     role: UserRole;
   }>(
-    `select id, password_hash, role from public.users where email = $1`,
+    `select id, password_hash, role from kapydesk.users where email = $1`,
     [email],
   );
   const user = rows[0];
@@ -111,7 +111,7 @@ export async function signupAction(formData: FormData): Promise<void> {
   let newUserId: string;
   try {
     const { rows } = await query<{ id: string }>(
-      `insert into public.users (email, password_hash, full_name, role)
+      `insert into kapydesk.users (email, password_hash, full_name, role)
        values ($1, $2, $3, 'user')
        returning id`,
       [email, hashPassword(password), fullName],
@@ -162,7 +162,7 @@ export async function createTicketAction(formData: FormData): Promise<void> {
     priority: TicketPriority;
     status: TicketStatus;
   }>(
-    `insert into public.tickets (user_id, title, description, category, priority, status)
+    `insert into kapydesk.tickets (user_id, title, description, category, priority, status)
      values ($1, $2, $3, $4, $5, 'open')
      returning id, ticket_number, title, description, category, priority, status`,
     [
@@ -230,8 +230,8 @@ export async function addReplyAction(
     owner_email: string;
   }>(
     `select t.id, t.ticket_number, t.title, t.priority, t.status, t.user_id, u.email as owner_email
-       from public.tickets t
-       join public.users u on u.id = t.user_id
+       from kapydesk.tickets t
+       join kapydesk.users u on u.id = t.user_id
       where t.id = $1`,
     [ticketId],
   );
@@ -246,11 +246,11 @@ export async function addReplyAction(
     (isAdmin ? 'Support Team' : 'User');
 
   await query(
-    `insert into public.ticket_comments (ticket_id, author_id, author_name, author_role, body)
+    `insert into kapydesk.ticket_comments (ticket_id, author_id, author_name, author_role, body)
      values ($1, $2, $3, $4, $5)`,
     [ticketId, profile.id, authorName, profile.role, parsed.data],
   );
-  await query(`update public.tickets set updated_at = now() where id = $1`, [
+  await query(`update kapydesk.tickets set updated_at = now() where id = $1`, [
     ticketId,
   ]);
 
@@ -296,7 +296,7 @@ export async function updateTicketStatusByUserAction(
     id: string;
     status: TicketStatus;
     user_id: string;
-  }>(`select id, status, user_id from public.tickets where id = $1`, [
+  }>(`select id, status, user_id from kapydesk.tickets where id = $1`, [
     ticketId,
   ]);
   const ticket = rows[0];
@@ -313,7 +313,7 @@ export async function updateTicketStatusByUserAction(
   }
 
   await query(
-    `update public.tickets set status = $1, updated_at = now() where id = $2 and user_id = $3`,
+    `update kapydesk.tickets set status = $1, updated_at = now() where id = $2 and user_id = $3`,
     [nextStatus, ticketId, profile.id],
   );
 
@@ -352,8 +352,8 @@ export async function updateTicketByAdminAction(
     owner_email: string;
   }>(
     `select t.id, t.ticket_number, t.title, t.status, t.priority, u.email as owner_email
-       from public.tickets t
-       join public.users u on u.id = t.user_id
+       from kapydesk.tickets t
+       join kapydesk.users u on u.id = t.user_id
       where t.id = $1`,
     [ticketId],
   );
@@ -369,7 +369,7 @@ export async function updateTicketByAdminAction(
   }
 
   await query(
-    `update public.tickets set status = $1, priority = $2, updated_at = now() where id = $3`,
+    `update kapydesk.tickets set status = $1, priority = $2, updated_at = now() where id = $3`,
     [nextStatus, nextPriority, ticketId],
   );
 

@@ -77,8 +77,8 @@ export default async function TicketDetailPage({
     `select t.id, t.ticket_number, t.title, t.description, t.category, t.priority,
             t.status, t.user_id, t.created_at, t.updated_at,
             u.email as owner_email, u.full_name as owner_name
-       from public.tickets t
-       join public.users u on u.id = t.user_id
+       from kapydesk.tickets t
+       join kapydesk.users u on u.id = t.user_id
       where t.id = $1`,
     [id],
   );
@@ -89,7 +89,7 @@ export default async function TicketDetailPage({
 
   const { rows: comments } = await query<CommentRow>(
     `select id, author_name, author_role, body, created_at
-       from public.ticket_comments
+       from kapydesk.ticket_comments
       where ticket_id = $1
       order by created_at asc`,
     [id],

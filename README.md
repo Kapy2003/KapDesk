@@ -17,8 +17,9 @@ Configured for one-click deployment on **Render** (`render.yaml` Blueprint) with
 ## Deploy on Render (Blueprint — Recommended)
 
 1. Go to https://dashboard.render.com → **New → Blueprint**.
-2. Select the `Kapy2003/KapDesk` repository — Render detects [`render.yaml`](./render.yaml) and provisions both the **Web Service** (`kapydesk`) and **PostgreSQL database** (`kapydesk-db`), generating `SESSION_SECRET` and wiring `DATABASE_URL` automatically.
+2. Select the `Kapy2003/KapDesk` repository — Render detects [`render.yaml`](./render.yaml) and provisions the **Web Service** (`kapydesk`) while generating `SESSION_SECRET` automatically.
 3. Fill the prompted env vars:
+   - `DATABASE_URL` — paste the **Internal Database URL** of your existing Render Postgres database (or a free Neon Postgres URL). All tables are isolated in the `kapydesk` schema (`kapydesk.users`, `kapydesk.tickets`, `kapydesk.ticket_comments`) so they won't collide with existing `public.*` tables.
    - `ADMIN_EMAIL` & `ADMIN_PASSWORD` (min 6 chars) — seeds your admin account automatically on first boot
    - `ADMIN_NOTIFICATION_EMAIL` — inbox for new-ticket and user-reply alerts
    - `BREVO_SENDER_EMAIL` & `BREVO_SENDER_NAME`, plus either `BREVO_SMTP_USER`/`BREVO_SMTP_KEY` or `BREVO_API_KEY` (leave both blank to log emails in Render service logs)
@@ -44,7 +45,7 @@ Configured for one-click deployment on **Render** (`render.yaml` Blueprint) with
 
 To promote an existing signed-up user manually via SQL:
 ```sql
-update public.users set role = 'admin' where email = 'you@example.com';
+update kapydesk.users set role = 'admin' where email = 'you@example.com';
 ```
 
 ## Scripts

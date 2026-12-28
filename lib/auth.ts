@@ -37,7 +37,7 @@ export async function getCurrentUserWithProfile(): Promise<{
   }
 
   const { rows } = await query<Profile>(
-    `select id, email, full_name, role from public.users where id = $1`,
+    `select id, email, full_name, role from kapydesk.users where id = $1`,
     [session.sub],
   );
   const profile = rows[0];

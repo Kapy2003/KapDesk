@@ -27,7 +27,7 @@ export default async function AdminDashboardPage({
   // ponytail: counts computed in JS; switch to a Postgres group-by query past ~10k tickets.
   const [{ rows: allRows }, tickets] = await Promise.all([
     query<{ status: TicketStatus; priority: TicketPriority }>(
-      `select status, priority from public.tickets`,
+      `select status, priority from kapydesk.tickets`,
     ),
     listTickets(filters),
   ]);

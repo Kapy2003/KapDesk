@@ -1,9 +1,3 @@
-databases:
-  - name: kapydesk-db
-    plan: free
-    databaseName: kapydesk
-    user: kapydesk
-
 services:
   - type: web
     name: kapydesk
@@ -16,9 +10,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: kapydesk-db
-          property: connectionString
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
       - key: ADMIN_EMAIL
