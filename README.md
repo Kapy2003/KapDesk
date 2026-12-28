@@ -1,6 +1,6 @@
 # KapyDesk
 
-Minimal cloud-hosted helpdesk and ticketing system built with **Next.js (App Router)**, **PostgreSQL**, built-in `node:crypto` auth (`scrypt` + HMAC-signed `HttpOnly` cookies), and **Resend** (REST API with console fallback).
+Minimal cloud-hosted helpdesk and ticketing system built with **Next.js (App Router)**, **PostgreSQL**, built-in `node:crypto` auth (`scrypt` + HMAC-signed `HttpOnly` cookies), and **Brevo** (REST API with console fallback).
 
 Configured for one-click deployment on **Render** (`render.yaml` Blueprint) with zero external auth vendors and automatic schema creation on first request.
 
@@ -11,7 +11,7 @@ Configured for one-click deployment on **Render** (`render.yaml` Blueprint) with
 - Public reply thread between requester and support
 - Bookmarkable GET search & filter bar on both `/tickets` and `/admin`
 - Admin KPI summary strip (total, by status, urgent open)
-- Email notifications via Resend REST API (falls back to server console logs when `RESEND_API_KEY` is unset)
+- Email notifications via Brevo REST API (falls back to server console logs when `BREVO_API_KEY` is unset)
 - Health check endpoint at `/api/health`
 
 ## Deploy on Render (Blueprint — Recommended)
@@ -21,7 +21,7 @@ Configured for one-click deployment on **Render** (`render.yaml` Blueprint) with
 3. Fill the prompted env vars:
    - `ADMIN_EMAIL` & `ADMIN_PASSWORD` (min 6 chars) — seeds your admin account automatically on first boot
    - `ADMIN_NOTIFICATION_EMAIL` — inbox for new-ticket and user-reply alerts
-   - `RESEND_API_KEY` — optional (leave blank to log emails in Render service logs; without a verified domain, `onboarding@resend.dev` only delivers to your Resend account email)
+   - `BREVO_API_KEY` & `BREVO_SENDER_EMAIL` — optional (verify a single sender email in Brevo; free tier gives 300 emails/day to any recipient; leave `BREVO_API_KEY` blank to log emails in Render service logs)
 4. Click **Apply**. Tables are created automatically on the first DB request.
 
 > Note: Render's free Postgres expires after 30 days and free Web Services sleep after 15 minutes of inactivity (~30–60s cold start).

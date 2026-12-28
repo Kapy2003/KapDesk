@@ -7,6 +7,7 @@ import {
   buildTicketUpdatedEmail,
   escapeHtml,
   parseAdminEmails,
+  sendEmail,
 } from '../lib/email.ts';
 import {
   hashPassword,
@@ -230,4 +231,67 @@ test('email builders escape HTML and include ticket number and link', () => {
   assert.equal(replyMsg.html.includes('<b>Admin</b>'), false);
   assert.equal(replyMsg.html.includes('&lt;now&gt;'), true);
   assert.match(replyMsg.text, /\(Support\)/);
+});
+
+test('sendEmail calls Brevo v3 payload and falls back without API key', async () => {
+  const prevKey = process.env.BREVO_API_KEY;
+  const prevSender = process.env.BREVO_SENDER_EMAIL;
+  const prevFetch = globalThis.fetch;
+  try {
+    delete process.env.BREVO_API_KEY;
+    const fallback = await sendEmail({
+      to: ['u@x.com'],
+      subject: 'Hi',
+      html: '<p>Hi</p>',
+      text: 'Hi',
+    });
+    assert.deepEqual(fallback, { ok: true, mode: 'console' });
+
+    process.env.BREVO_API_KEY = 'xkeysib-test';
+    delete process.env.BREVO_SENDER_EMAIL;
+    const missingSender = await sendEmail({
+      to: ['u@x.com'],
+      subject: 'Hi',
+      html: '<p>Hi</p>',
+      text: 'Hi',
+    });
+    assert.equal(missingSender.ok, false);
+
+    process.env.BREVO_SENDER_EMAIL = 'sender@x.com';
+    let capturedUrl = '';
+    let capturedHeaders: Record<string, string> = {};
+    let capturedBody: Record<string, unknown> = {};
+    globalThis.fetch = async (url, init) => {
+      capturedUrl = String(url);
+      capturedHeaders = init?.headers as Record<string, string>;
+      capturedBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response('{}', { status: 201 });
+    };
+
+    const res = await sendEmail({
+      to: ['a@x.com', 'b@x.com'],
+      subject: 'Ticket #1',
+      html: '<p>Body</p>',
+      text: 'Body',
+    });
+    assert.deepEqual(res, { ok: true, mode: 'brevo' });
+    assert.equal(capturedUrl, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(capturedHeaders['api-key'], 'xkeysib-test');
+    assert.deepEqual(capturedBody.sender, {
+      name: 'KapyDesk',
+      email: 'sender@x.com',
+    });
+    assert.deepEqual(capturedBody.to, [
+      { email: 'a@x.com' },
+      { email: 'b@x.com' },
+    ]);
+    assert.equal(capturedBody.htmlContent, '<p>Body</p>');
+    assert.equal(capturedBody.textContent, 'Body');
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevKey === undefined) delete process.env.BREVO_API_KEY;
+    else process.env.BREVO_API_KEY = prevKey;
+    if (prevSender === undefined) delete process.env.BREVO_SENDER_EMAIL;
+    else process.env.BREVO_SENDER_EMAIL = prevSender;
+  }
 });

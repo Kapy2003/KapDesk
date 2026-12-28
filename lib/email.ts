@@ -195,12 +195,12 @@ export function buildNewReplyEmail(
 
 export async function sendEmail(
   message: EmailMessage,
-): Promise<{ ok: boolean; mode: 'resend' | 'console' | 'skipped'; error?: string }> {
+): Promise<{ ok: boolean; mode: 'brevo' | 'console' | 'skipped'; error?: string }> {
   if (message.to.length === 0) {
     return { ok: true, mode: 'skipped' };
   }
 
-  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const apiKey = process.env.BREVO_API_KEY?.trim();
   if (!apiKey) {
     console.info('[KapyDesk email fallback]', {
       to: message.to,
@@ -210,23 +210,27 @@ export async function sendEmail(
     return { ok: true, mode: 'console' };
   }
 
-  const from =
-    process.env.RESEND_FROM_EMAIL?.trim() ||
-    'KapyDesk <onboarding@resend.dev>';
+  const senderEmail = process.env.BREVO_SENDER_EMAIL?.trim();
+  if (!senderEmail) {
+    console.error('[KapyDesk email error] Missing BREVO_SENDER_EMAIL');
+    return { ok: false, mode: 'brevo', error: 'Missing BREVO_SENDER_EMAIL' };
+  }
+  const senderName = process.env.BREVO_SENDER_NAME?.trim() || 'KapyDesk';
 
   try {
-    const response = await fetch('https://api.resend.com/emails', {
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        'api-key': apiKey,
         'Content-Type': 'application/json',
+        Accept: 'application/json',
       },
       body: JSON.stringify({
-        from,
-        to: message.to,
+        sender: { name: senderName, email: senderEmail },
+        to: message.to.map((email) => ({ email })),
         subject: message.subject,
-        html: message.html,
-        text: message.text,
+        htmlContent: message.html,
+        textContent: message.text,
       }),
       signal: AbortSignal.timeout(5000),
     });
@@ -236,15 +240,15 @@ export async function sendEmail(
       console.error('[KapyDesk email error]', response.status, errorText);
       return {
         ok: false,
-        mode: 'resend',
-        error: `Resend HTTP ${response.status}`,
+        mode: 'brevo',
+        error: `Brevo HTTP ${response.status}`,
       };
     }
 
-    return { ok: true, mode: 'resend' };
+    return { ok: true, mode: 'brevo' };
   } catch (err) {
     const error = err instanceof Error ? err.message : 'Unknown email error';
     console.error('[KapyDesk email error]', error);
-    return { ok: false, mode: 'resend', error };
+    return { ok: false, mode: 'brevo', error };
   }
 }

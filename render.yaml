@@ -27,7 +27,9 @@ services:
         sync: false
       - key: ADMIN_NOTIFICATION_EMAIL
         sync: false
-      - key: RESEND_API_KEY
+      - key: BREVO_API_KEY
         sync: false
-      - key: RESEND_FROM_EMAIL
-        value: KapyDesk <onboarding@resend.dev>
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: BREVO_SENDER_NAME
+        value: KapyDesk
